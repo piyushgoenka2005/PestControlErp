@@ -40,3 +40,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# client spreadsheets
+Service Calendar for the Month of Dec 2026.xlsx
+
+# latex build artifacts
+docs/*.aux
+docs/*.log
+docs/*.out
+docs/*.toc

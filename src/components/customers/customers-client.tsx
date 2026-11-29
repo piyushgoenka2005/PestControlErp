@@ -132,7 +132,7 @@ export function CustomersClient({
               <div className="space-y-1">
                 <p className="text-sm font-medium text-slate-700">No customers found</p>
                 <p className="text-xs text-slate-500">
-                  Onboard a new client in Contracts or import your December schedule spreadsheet.
+                  Onboard a new client by creating their first contract.
                 </p>
               </div>
               <Button size="sm" render={<Link href="/contracts?new=1" />}>

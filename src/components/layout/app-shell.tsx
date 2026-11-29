@@ -10,7 +10,6 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
-  FileSpreadsheet,
   FileText,
   LayoutDashboard,
   Menu,
@@ -35,7 +34,6 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Contracts", href: "/contracts", icon: FileText },
   { label: "Payments", href: "/payments", icon: CreditCard },
   { label: "Service Schedule", href: "/schedule", icon: CalendarClock, matchExact: true },
-  { label: "Excel Import", href: "/schedule/import", icon: FileSpreadsheet },
   { label: "Technicians", href: "/technicians", icon: Wrench },
 ];
 

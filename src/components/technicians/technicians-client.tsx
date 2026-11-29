@@ -286,7 +286,7 @@ export function TechniciansClient({
               <Wrench className="size-8 text-slate-300" />
               <p className="text-sm font-medium text-slate-700">No technicians added yet</p>
               <p className="text-xs text-slate-500">
-                Add technicians manually or import a schedule sheet with assigned technician names.
+                Add technicians using the button above to assign them to service visits.
               </p>
             </div>
           ) : (

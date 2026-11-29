@@ -7,7 +7,6 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   CalendarClock,
-  FileSpreadsheet,
   Forward,
   Loader2,
   Plus,
@@ -274,11 +273,6 @@ export function ScheduleClient({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" render={<Link href="/schedule/import" />}>
-            <FileSpreadsheet className="size-4" />
-            Excel Import
-          </Button>
-
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
             <DialogTrigger render={<Button disabled={customers.length === 0} />}>
               <Plus className="size-4" />
@@ -456,7 +450,7 @@ export function ScheduleClient({
               <CalendarClock className="size-8 text-slate-300" />
               <p className="text-sm font-medium text-slate-700">No service visits found</p>
               <p className="text-xs text-slate-500">
-                Adjust filters or import your December schedule spreadsheet.
+                Adjust filters or schedule a new visit above.
               </p>
             </div>
           ) : (

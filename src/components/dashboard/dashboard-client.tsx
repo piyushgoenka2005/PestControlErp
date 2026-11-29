@@ -8,7 +8,6 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
-  FileSpreadsheet,
   Loader2,
   Search,
   Users,
@@ -176,7 +175,7 @@ export function DashboardClient({ initialData }: { initialData: DashboardData })
             Operations Dashboard
           </h1>
           <p className="text-sm text-slate-500">
-            Showing live PostgreSQL operations for{" "}
+            Showing live operations for{" "}
             <span className="font-medium text-slate-800">
               {dateLabel} ({formatDisplayDate(selectedDate)})
             </span>
@@ -215,11 +214,6 @@ export function DashboardClient({ initialData }: { initialData: DashboardData })
               className="text-sm text-slate-700 outline-none bg-transparent"
             />
           </div>
-
-          <Button variant="outline" size="sm" render={<Link href="/schedule/import" />}>
-            <FileSpreadsheet className="size-4" />
-            Import Excel
-          </Button>
         </div>
       </div>
 
@@ -358,13 +352,12 @@ export function DashboardClient({ initialData }: { initialData: DashboardData })
                   No service visits scheduled for {formatDisplayDate(selectedDate)}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Import the December schedule spreadsheet or create visits from Customers &
-                  Schedule.
+                  Schedule visits from Service Schedule or onboard clients via Contracts.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button size="sm" variant="outline" render={<Link href="/schedule/import" />}>
-                  Import Excel Schedule
+                <Button size="sm" variant="outline" render={<Link href="/contracts?new=1" />}>
+                  New Contract
                 </Button>
                 <Button size="sm" render={<Link href="/schedule" />}>
                   Open Service Schedule
