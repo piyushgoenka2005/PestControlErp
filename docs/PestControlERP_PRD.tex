@@ -1,0 +1,383 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=0.85in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+
+% Brand Palette
+\definecolor{BrandDark}{HTML}{0F172A}
+\definecolor{BrandEmerald}{HTML}{047857}
+\definecolor{BrandEmeraldLight}{HTML}{ECFDF5}
+\definecolor{BrandSlate}{HTML}{475569}
+\definecolor{BrandBorder}{HTML}{CBD5E1}
+\definecolor{BrandBg}{HTML}{F8FAFC}
+\definecolor{BrandAmber}{HTML}{B45309}
+\definecolor{BrandAmberLight}{HTML}{FFFBEB}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=BrandEmerald,
+  urlcolor=BrandEmerald,
+  pdftitle={PestControlERP - Product Requirements Document & System Architecture},
+  pdfauthor={Engineering & Product Architecture Team}
+}
+
+% Typography & Headings
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlist[itemize]{leftmargin=1.4em,itemsep=2pt,topsep=3pt}
+\setlist[enumerate]{leftmargin=1.5em,itemsep=3pt,topsep=3pt}
+
+\titleformat{\section}
+  {\Large\bfseries\color{BrandDark}}
+  {\thesection.}{0.5em}{}[\vspace{2pt}\color{BrandBorder}\titlerule]
+\titleformat{\subsection}
+  {\large\bfseries\color{BrandEmerald}}
+  {\thesubsection}{0.5em}{}
+\titleformat{\subsubsection}
+  {\normalsize\bfseries\color{BrandDark}}
+  {\thesubsubsection}{0.5em}{}
+
+% Header / Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{BrandSlate}\textbf{PestControlERP} --- Product Requirements Document}
+\fancyhead[R]{\small\color{BrandSlate}v1.0}
+\fancyfoot[L]{\small\color{BrandSlate}Confidential --- Client Operations \& Engineering Specification}
+\fancyfoot[R]{\small\color{BrandSlate}Page \thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% Callout Helper
+\newcommand{\callout}[2]{%
+  \begin{center}
+  \begin{tikzpicture}
+    \node[
+      draw=BrandEmerald,
+      fill=BrandEmeraldLight,
+      rounded corners=4pt,
+      inner sep=10pt,
+      text width=0.95\textwidth,
+      align=left
+    ] {
+      \textbf{\color{BrandEmerald}#1}\\[3pt]
+      {\small\color{BrandDark}#2}
+    };
+  \end{tikzpicture}
+  \end{center}
+}
+
+\begin{document}
+
+% ============================================================================
+% TITLE PAGE
+% ============================================================================
+\begin{titlepage}
+  \thispagestyle{empty}
+  \vspace*{1.2cm}
+  {\color{BrandEmerald}\rule{\textwidth}{2.5pt}}\\[0.8cm]
+  {\fontsize{28}{34}\selectfont\bfseries\color{BrandDark} PestControlERP}\\[0.3cm]
+  {\Large\color{BrandSlate} Product Requirements Document (PRD) \& System Architecture}\\[0.5cm]
+  {\color{BrandBorder}\rule{\textwidth}{1pt}}\\[1.0cm]
+
+  \begin{tabularx}{\textwidth}{@{}>{\bfseries\color{BrandSlate}}p{4.2cm} X@{}}
+    Document Version & 1.0 (Client Demo Baseline + Phase 2--3 Automation Roadmap) \\
+    Date & November 29, 2026 \\
+    Product Scope & Web Operations ERP + Mobile-Ready REST API Platform \\
+    Target Scale & 140+ Active B2B/B2C Clients, Multi-Site Schedules, Field Technicians \\
+    Primary Stack & Next.js 16 (App Router), TypeScript, MongoDB Atlas, Prisma ORM, Tailwind CSS \\
+  \end{tabularx}
+
+  \vspace{1.2cm}
+  \callout{Executive Summary}{
+    \textbf{PestControlERP} replaces manual monthly Excel service calendars with a centralized, database-driven operations platform. It unifies client onboarding and contract creation, enforces customer-specific visit constraints (e.g., \emph{Only Saturday}, \emph{1st \& 3rd Saturday}, \emph{Night Shift}, \emph{Call Before Visit}), preserves complete service and carry-forward history, tracks contract advance and installment payments, and exposes a clean backend API ready for a dedicated Android technician application.
+  }
+
+  \vfill
+  \begin{flushleft}
+    \small\color{BrandSlate}
+    Prepared for Client Demonstration, Engineering Execution, and Future Mobile Expansion.
+  \end{flushleft}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ============================================================================
+% 1. PRODUCT VISION & BUSINESS GOALS
+% ============================================================================
+\section{Product Vision \& Business Objectives}
+
+\subsection{Problem Statement}
+Pest control service providers managing 140+ commercial (B2B) and residential (B2C) sites face recurring operational bottlenecks when relying on manual spreadsheets:
+\begin{itemize}
+  \item Monthly service calendars mix customer names, branch names, phone numbers, pricing notes, and day/time constraints inside single spreadsheet cells.
+  \item Multi-branch clients (e.g., restaurant chains, retail outlets, residential complexes) are duplicated across rows without unified account or billing visibility.
+  \item Incomplete or rescheduled visits risk overwriting original scheduled dates, losing accountability and SLA history.
+  \item Contract service frequency (e.g., weekly, bi-monthly, every 15 days) and payment schedules (monthly, quarterly, custom) are difficult to track independently alongside advance receipts.
+  \item Coordinators spend excessive time on manual dispatch, payment follow-ups, and renewal tracking instead of acquiring new customers.
+\end{itemize}
+
+\subsection{Business Goals}
+\begin{enumerate}
+  \item \textbf{Single Source of Truth:} Migrate historical monthly Excel schedules into a structured cloud database (MongoDB Atlas) with full audit traceability.
+  \item \textbf{Frictionless Onboarding:} Onboard new clients, multiple sites, GST/Non-GST tax status, required services, scheduling constraints, and advance payments inside one unified Contract flow.
+  \item \textbf{Zero History Loss:} Preserve original scheduled dates during carry-forwards, maintain full technician assignment history, and prevent accidental deletion of financial or visit records.
+  \item \textbf{Automation-First Growth:} Reduce daily administrative overhead via automated reminders, one-click technician dispatch, renewal alerts, and a mobile-ready API for an Android technician app.
+\end{enumerate}
+
+% ============================================================================
+% 2. USER PERSONAS & ROLES
+% ============================================================================
+\section{Target Users \& Role Responsibilities}
+
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{@{}p{3.4cm} p{4.0cm} X@{}}
+    \toprule
+    \textbf{Persona} & \textbf{Primary Interface} & \textbf{Core Responsibilities} \\
+    \midrule
+    Operations Admin / Business Owner & Web ERP Dashboard & Client onboarding, contract creation, GST/payment tracking, schedule oversight, Excel imports, technician management. \\
+    Operations Coordinator / Dispatcher & Web Schedule \& Dashboard & Daily date filtering, assigning technicians, marking completions, carrying forward missed visits, calling B2B sites ahead of visits. \\
+    Field Technician & Dedicated Android App (Phase 2) & Viewing daily assigned route, GPS navigation, service check-in/out, uploading before/after photos, capturing customer sign-off. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{System user roles and platform interfaces}
+\end{table}
+
+% ============================================================================
+% 3. SYSTEM ARCHITECTURE
+% ============================================================================
+\section{System Architecture}
+
+\subsection{Architectural Principles}
+\begin{itemize}
+  \item \textbf{Strict Separation of Concerns:} UI components contain zero database logic; all persistence and domain rules reside in validated server services and repositories.
+  \item \textbf{Mobile-Ready Backend:} Business operations are exposed via RESTful JSON Route Handlers (\texttt{/api/*}) validated with Zod, enabling future Android/Capacitor clients to consume the exact same backend endpoints.
+  \item \textbf{Idempotent Data Ingestion:} Both Excel imports and contract visit generators use deterministic deduplication keys (\texttt{dedupeKey}) to prevent duplicate visit creation.
+  \item \textbf{Cloud-Native Persistence:} MongoDB Atlas replica-set deployment via Prisma ORM, supporting multi-document transactions for contract onboarding and payment allocation.
+\end{itemize}
+
+\subsection{High-Level System Architecture Diagram}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.8cm and 1.1cm,
+    box/.style={draw=BrandDark, rounded corners=4pt, fill=white, minimum width=3.5cm, minimum height=1.0cm, align=center, font=\small},
+    layer/.style={draw=BrandBorder, rounded corners=6pt, fill=BrandBg, inner sep=10pt},
+    accent/.style={draw=BrandEmerald, rounded corners=4pt, fill=BrandEmeraldLight, minimum width=3.6cm, minimum height=1.0cm, align=center, font=\small},
+    arrow/.style={-{Stealth[length=2.5mm]}, thick, color=BrandDark}
+  ]
+    % Clients Layer
+    \node[box] (web) {\textbf{Admin Web Portal}\\Next.js App Router + React 19\\Tailwind CSS + shadcn/ui + Recharts};
+    \node[box, right=1.8cm of web] (mobile) {\textbf{Android Technician App}\\(Phase 2 Mobile Client)\\JWT Bearer Auth Consumer};
+
+    % API Layer
+    \node[accent, below=1.1cm of web, xshift=2.6cm, minimum width=10.2cm] (api) {\textbf{API \& Validation Layer (\texttt{src/app/api/*})}\\RESTful JSON Endpoints + Zod Request Schemas (\texttt{src/server/validations/*}) + Standardized Error Handler};
+
+    % Service Layer
+    \node[box, below=0.9cm of api, xshift=-3.4cm, minimum width=3.1cm] (svc1) {\textbf{Dashboard \& Visits}\\Schedule Queries\\Carry-Forward};
+    \node[box, right=0.4cm of svc1, minimum width=3.1cm] (svc2) {\textbf{Contracts \& Payments}\\Constraint Scheduler\\Balance Allocation};
+    \node[box, right=0.4cm of svc2, minimum width=3.1cm] (svc3) {\textbf{Excel Importer}\\Calendar Matrix\\Flat Sheet Parser};
+
+    % Repo Layer
+    \node[box, below=0.9cm of svc2, minimum width=10.2cm, fill=white] (repo) {\textbf{Repository \& ORM Layer (\texttt{src/server/repositories/*} + Prisma Client 6.19)}\\Typed Data Access, Deduplication Lookups, Atomic Transactions};
+
+    % Database
+    \node[draw=BrandEmerald, fill=BrandEmeraldLight, rounded corners=6pt, below=0.9cm of repo, minimum width=8.5cm, minimum height=1.1cm, align=center, font=\small] (db) {\textbf{MongoDB Atlas Cluster (\texttt{pestcontrol\_erp})}\\Document Collections + ObjectId Relations + Indexed Queries};
+
+    % Arrows
+    \draw[arrow] (web.south) -- ++(0,-0.45) -| ([xshift=-2.2cm]api.north);
+    \draw[arrow] (mobile.south) -- ++(0,-0.45) -| ([xshift=2.2cm]api.north);
+    \draw[arrow] (api.south) -- ++(0,-0.35) -| (svc1.north);
+    \draw[arrow] (api.south) -- (svc2.north);
+    \draw[arrow] (api.south) -- ++(0,-0.35) -| (svc3.north);
+    \draw[arrow] (svc1.south) |- (repo.west);
+    \draw[arrow] (svc2.south) -- (repo.north);
+    \draw[arrow] (svc3.south) |- (repo.east);
+    \draw[arrow] (repo.south) -- (db.north);
+  \end{tikzpicture}
+  \caption{PestControlERP Layered Application \& API Architecture}
+\end{figure}
+
+\subsection{Codebase Module Structure}
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabularx}{\textwidth}{@{}p{4.3cm} X@{}}
+    \toprule
+    \textbf{Directory} & \textbf{Responsibility} \\
+    \midrule
+    \texttt{src/app/(dashboard)/} & Server Components with \texttt{<Suspense>} streaming and client interactive views (\texttt{/}, \texttt{/customers}, \texttt{/sites}, \texttt{/contracts}, \texttt{/payments}, \texttt{/schedule}, \texttt{/schedule/import}, \texttt{/technicians}). \\
+    \texttt{src/app/api/} & REST endpoints for dashboard, customers, sites, contracts, payments, visits (assign, carry-forward), technicians, health, and Excel imports. \\
+    \texttt{src/server/validations/} & Strict Zod schemas shared across API routes and React Hook Form dialogs. \\
+    \texttt{src/server/services/} & Core business workflows: constraint-aware schedule generation, payment allocation, carry-forward chain creation, and Excel parsing. \\
+    \texttt{src/server/repositories/} & Pure Prisma queries encapsulating filtering, pagination, and relational projections. \\
+    \texttt{src/modules/} & Domain enums, status badge styles, frequency labels, and service catalogs. \\
+    \texttt{src/lib/} & Prisma singleton, UTC calendar-date normalization, API response wrapper, and optional Bearer token helpers. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Modular repository layout}
+\end{table}
+
+\subsection{Database Entity Model (MongoDB + Prisma)}
+
+\begin{figure}[H]
+  \centering
+  \begin{tikzpicture}[
+    node distance=0.8cm and 1.0cm,
+    ent/.style={draw=BrandDark, rounded corners=3pt, fill=white, minimum width=2.8cm, minimum height=0.85cm, align=center, font=\footnotesize},
+    rel/.style={-{Stealth[length=2mm]}, thick, color=BrandSlate}
+  ]
+    \node[ent, fill=BrandEmeraldLight] (cust) {\textbf{Customer}\\B2B/B2C, GSTIN};
+    \node[ent, right=1.3cm of cust] (site) {\textbf{CustomerSite}\\Branch, Area, Notes};
+    \node[ent, right=1.3cm of site] (visit) {\textbf{ServiceVisit}\\Dates, Status, Notes};
+    \node[ent, right=1.3cm of visit] (tech) {\textbf{Technician}\\Roster, Availability};
+
+    \node[ent, below=1.0cm of cust] (cont) {\textbf{Contract}\\Dates, Advance, Rules};
+    \node[ent, below=1.0cm of site] (csvc) {\textbf{ContractService}\\Service + Frequency};
+    \node[ent, below=1.0cm of visit] (pay) {\textbf{Payment \& Schedule}\\Advance + Receipts};
+    \node[ent, below=1.0cm of tech] (imp) {\textbf{ImportBatch / Row}\\Raw Excel Audit};
+
+    \draw[rel] (cust) -- node[above, font=\tiny]{1:N} (site);
+    \draw[rel] (site) -- node[above, font=\tiny]{1:N} (visit);
+    \draw[rel] (tech) -- node[above, font=\tiny]{Assign} (visit);
+    \draw[rel] (cust) -- (cont);
+    \draw[rel] (cont) -- (csvc);
+    \draw[rel] (cont) -- (site);
+    \draw[rel] (csvc) -- (visit);
+    \draw[rel] (cont) -- (pay);
+    \draw[rel] (imp) -- (visit);
+  \end{tikzpicture}
+  \caption{Core MongoDB domain collections and relationships}
+\end{figure}
+
+% ============================================================================
+% 4. CORE FUNCTIONAL REQUIREMENTS (IMPLEMENTED IN DEMO)
+% ============================================================================
+\section{Core Functional Requirements (Current Platform)}
+
+\subsection{FR-1: Operations Dashboard (\texttt{/})}
+\begin{itemize}
+  \item \textbf{Real-Time KPIs:} Displays Active Customers, Scheduled Visits for the selected date, Completed Visits, Pending Visits, Cancelled Visits, and Upcoming Visits.
+  \item \textbf{Date Selector:} Instant switching between \textbf{Today}, \textbf{Tomorrow}, and any \textbf{Custom Date}, querying MongoDB live via \texttt{/api/dashboard}.
+  \item \textbf{7-Day Schedule Volume Chart:} Recharts stacked bar chart summarizing Completed, Pending, and Cancelled visits across the 7-day window surrounding the selected date.
+  \item \textbf{Filterable Schedule Table:} Columns for Customer Name, Company, Site/Property, Contact Number, Address, Area, Service Type, Scheduled Date (plus original date if carried forward), Assigned Technician, and Status. Supports search and filters by status, area, service type, and technician, plus inline technician assignment and status updates.
+  \item \textbf{Recent Activity Feed:} Highlights the latest modified visits across the operation.
+\end{itemize}
+
+\subsection{FR-2: Unified Client Onboarding \& Contract Management (\texttt{/contracts})}
+\begin{itemize}
+  \item \textbf{Single Entry Point:} New clients are onboarded directly during contract creation (eliminating duplicate customer creation screens); existing clients can also be selected for renewals or new contracts.
+  \item \textbf{GST Toggle \& GSTIN Validation:} An interactive GST switch reveals a mandatory 15-character GSTIN input when enabled and saves tax status on both the Customer and Contract.
+  \item \textbf{Services Required Dropdown:} Allows adding one or more services from the catalog (\emph{General Pest Control, Cockroach Control, Termite Treatment, Rodent Control, Bed Bug Treatment, Mosquito Control, Ant Control, Wood Borer Treatment, Fumigation, Bird Control, Disinfection \& Sanitization}), each with its own independent service frequency (\emph{Once a month, Twice a month, Every 15 days, Every second day, Weekly, Quarterly, One-time, Custom}).
+  \item \textbf{Multi-Site Onboarding:} Prompts for \textbf{Number of Sites} and dynamically renders individual site address forms (\emph{Site Name, Property Type, Full Address, Area, City}) linked via \texttt{ContractSite}.
+  \item \textbf{Visit Scheduling Constraints:} Supports selectable \textbf{Allowed Service Days} (Mon--Sun), \textbf{Week(s) of Month} (1st--4th, e.g., \emph{1st \& 3rd Saturday}), \textbf{Shift Preference} (Any / Day / Night), \textbf{Preferred Time}, \textbf{Call Before Visit} flag, and custom access notes.
+  \item \textbf{Constraint-Aware Visit Generator:} Automatically generates scheduled visits across every site on the contract, snapping dates to the nearest allowed weekday or generating exact matching weekdays/weeks, and attaches constraint notes to each visit.
+  \item \textbf{Advance Payment Capture:} Records initial advance received (amount, date, method, reference) in the same transaction as contract creation and applies it toward generated \texttt{PaymentSchedule} installments.
+\end{itemize}
+
+\subsection{FR-3: Customers \& Sites Directory (\texttt{/customers}, \texttt{/customers/[id]}, \texttt{/sites})}
+\begin{itemize}
+  \item Search and filter B2B and B2C accounts by name, company, phone, or site area.
+  \item Customer 360 detail view displaying contact info, GSTIN, all branch sites, linked contracts, and complete visit history.
+  \item Configurable per-customer 24-hour pre-visit reminder toggle (defaults ON for B2C, OFF for B2B).
+  \item Soft-archive protection (\texttt{deletedAt}) ensures customer deactivation never destroys financial or service records.
+\end{itemize}
+
+\subsection{FR-4: Service Schedule \& Carry-Forward (\texttt{/schedule})}
+\begin{itemize}
+  \item Date-range filtering, status filtering, manual one-off visit scheduling, technician assignment (storing full assignment history in \texttt{TechnicianAssignment}), and status updates.
+  \item \textbf{Carry Forward Incomplete Visits:} Creates a new linked follow-up visit on a chosen date while marking the original visit \texttt{INCOMPLETE} and preserving \texttt{originalScheduledDate} permanently.
+\end{itemize}
+
+\subsection{FR-5: Smart Excel Importer (\texttt{/schedule/import})}
+\begin{itemize}
+  \item \textbf{Calendar Matrix Auto-Detection:} Parses 2-row-header monthly 31-day calendar workbooks:
+    \begin{itemize}
+      \item Groups multi-branch rows (e.g., \emph{Bean Stop}, \emph{Trio Trends}, \emph{Yamai Fashion}, \emph{Banchharam}, \emph{Hitachi}) under one parent Customer with multiple Sites.
+      \item Extracts 10-digit phone numbers into \texttt{Customer.phone} and preserves scheduling constraints, shift markers, pricing notes, and preferred times in \texttt{accessNotes} and \texttt{adminNotes}.
+      \item Imports zero-date rows as Customer + Site records (with 0 December visits) and expands marked calendar days into \emph{General Pest Control} visits.
+      \item Skips multi-store summary rows as configured and normalizes common area/technician typos.
+    \end{itemize}
+  \item \textbf{Flat Spreadsheet Mode:} Interactive column mapping, row validation with rejection reasons, duplicate detection, and raw row preservation in \texttt{ImportRow}.
+\end{itemize}
+
+\subsection{FR-6: Technician Management (\texttt{/technicians})}
+\begin{itemize}
+  \item Maintains a dedicated field technician roster with name, phone, base area, specialization, availability status (\emph{Available, Busy, On Leave, Inactive}), and daily assigned/completed counts.
+  \item Inline \textbf{Edit Technician} modal allows admins to rename imported technicians, add phone numbers, and update areas/specializations anytime.
+\end{itemize}
+
+\subsection{FR-7: Payments \& Balances Ledger (\texttt{/payments})}
+\begin{itemize}
+  \item Displays portfolio KPIs: \textbf{Total Contract Value}, \textbf{Amount Received}, \textbf{Outstanding Balance}, and \textbf{Overdue Amount}.
+  \item Allows recording subsequent payments (Cash, UPI, Bank Transfer, Cheque, Card) from either \textbf{Contracts} or \textbf{Payments}, automatically updating contract balances and installment statuses (\texttt{PAID} / \texttt{PARTIAL}).
+\end{itemize}
+
+% ============================================================================
+% 5. RECOMMENDED SMART & AUTOMATION FEATURES (ROADMAP)
+% ============================================================================
+\section{Recommended Smart \& Automation Features (Phase 2--3)}
+
+To let the business focus on customer acquisition rather than manual coordination, the following high-impact automation modules are specified for Phase 2 and Phase 3:
+
+\begin{enumerate}
+  \item \textbf{Automated WhatsApp / SMS Reminders:} Automatically send visit reminders 24 hours prior to B2C visits, and send daily morning ``Call-Before-Visit'' alerts to the coordinator for B2B sites flagged with \texttt{callBeforeVisit}.
+  \item \textbf{One-Click Daily Technician Dispatch:} Send each technician their daily job list every morning via WhatsApp/app with customer name, address, Google Maps pin, preferred time slot, and special constraints.
+  \item \textbf{Smart Area-Based Auto-Assignment:} Suggest or auto-assign the best available technician by matching the site's \texttt{area} against the technician's \texttt{baseArea} and balancing daily visit counts.
+  \item \textbf{Contract Renewal \& Expiry Radar:} Surface 30-day and 7-day expiring contracts on the Dashboard with a \textbf{1-Click Renew Contract} workflow to protect recurring revenue.
+  \item \textbf{Auto-Generated GST Invoices \& Payment Receipts (PDF):} Generate downloadable and WhatsApp-shareable GST/Non-GST invoices and payment receipts directly from recorded payments, plus automated polite overdue payment reminders.
+  \item \textbf{Lead \& Quick Quotation Pipeline:} Track new sales inquiries, generate branded quotation PDFs in under a minute, and convert accepted quotes directly into active Contracts in one click.
+  \item \textbf{Dedicated Android Technician App:} Mobile app consuming \texttt{/api/*} with JWT Bearer authentication, GPS check-in/out, before/after service photo uploads, chemical notes, and customer digital signature capture.
+  \item \textbf{Customer Service Report \& Review Link:} Send a digital service completion certificate with a quick 1-tap feedback/Google Review link upon visit completion to boost referrals.
+  \item \textbf{Executive Reports \& Exports:} Monthly Excel/PDF reports for revenue collected, overdue aging, technician completion rates, and client SLA compliance.
+\end{enumerate}
+
+% ============================================================================
+% 6. NON-FUNCTIONAL REQUIREMENTS & SECURITY
+% ============================================================================
+\section{Non-Functional Requirements, Security \& Reliability}
+\begin{itemize}
+  \item \textbf{Validation \& Type Safety:} End-to-end strict TypeScript (\texttt{strict: true}) paired with runtime Zod validation on every API payload.
+  \item \textbf{Data Integrity:} Multi-document operations (contract + sites + advance payment + visits) run transactionally; soft deletes preserve financial and service history.
+  \item \textbf{Responsive Usability:} Clean SaaS layout optimized for desktop, tablet, and mobile browsers with minimal clutter for non-technical administrators.
+  \item \textbf{Environment Security:} Database credentials and secrets reside exclusively in server-side \texttt{.env} variables and are never exposed to client bundles.
+  \item \textbf{Performance:} Batched MongoDB writes (\texttt{createMany}) enable importing 600+ monthly visits in seconds, with indexed queries powering dashboard date switching.
+\end{itemize}
+
+% ============================================================================
+% 7. DELIVERY PHASES & ACCEPTANCE CRITERIA
+% ============================================================================
+\section{Phased Delivery Plan}
+\begin{table}[H]
+  \centering
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabularx}{\textwidth}{@{}p{2.2cm} p{4.2cm} X@{}}
+    \toprule
+    \textbf{Phase} & \textbf{Scope} & \textbf{Key Deliverables \& Acceptance} \\
+    \midrule
+    Phase 1 (Demo Ready) & Core Web ERP + MongoDB + Excel Import & Live dashboard with date filtering, unified contract onboarding (multi-site, GST, constraints, advance), schedule carry-forward, technician roster, payment ledger, and December Excel calendar import. \\
+    Phase 2 & Automation + Technician Mobile App & WhatsApp/SMS reminders, 1-click daily technician dispatch, PDF GST invoices/receipts, renewal alerts, and Android technician app using existing \texttt{/api/*} backend. \\
+    Phase 3 & Sales Growth \& BI & Lead/quotation pipeline, smart area-based auto-assignment, digital customer feedback links, and monthly financial/SLA export reports. \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Phased rollout roadmap}
+\end{table}
+
+\end{document}

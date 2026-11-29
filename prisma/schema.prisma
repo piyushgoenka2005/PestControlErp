@@ -1,0 +1,504 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// Enums
+// ============================================================================
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  DISPATCHER
+  TECHNICIAN
+}
+
+enum CustomerType {
+  B2B
+  B2C
+}
+
+enum PropertyType {
+  RESIDENTIAL
+  COMMERCIAL
+  WAREHOUSE
+  RESTAURANT
+  HOSPITALITY
+  OFFICE
+  INDUSTRIAL
+  RETAIL
+  OTHER
+}
+
+enum ContractStatus {
+  UPCOMING
+  ACTIVE
+  EXPIRED
+  CANCELLED
+  ON_HOLD
+}
+
+enum ServiceFrequency {
+  ONCE_A_MONTH
+  TWICE_A_MONTH
+  EVERY_15_DAYS
+  EVERY_SECOND_DAY
+  WEEKLY
+  QUARTERLY
+  ONE_TIME
+  CUSTOM
+}
+
+enum PaymentFrequency {
+  MONTHLY
+  QUARTERLY
+  HALF_YEARLY
+  ANNUAL
+  ONE_TIME
+  CUSTOM
+}
+
+enum TechnicianAvailability {
+  AVAILABLE
+  ON_LEAVE
+  BUSY
+  INACTIVE
+}
+
+enum VisitStatus {
+  SCHEDULED
+  ASSIGNED
+  IN_PROGRESS
+  COMPLETED
+  INCOMPLETE
+  CANCELLED
+}
+
+enum VisitPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum VisitSource {
+  MANUAL
+  CONTRACT_SCHEDULE
+  EXCEL_IMPORT
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  CHEQUE
+  UPI
+  CARD
+  OTHER
+}
+
+enum PaymentScheduleStatus {
+  PENDING
+  PARTIAL
+  PAID
+  OVERDUE
+  WAIVED
+}
+
+enum ImportBatchStatus {
+  PREVIEWED
+  COMPLETED
+  PARTIAL
+  FAILED
+}
+
+enum ImportRowStatus {
+  VALID
+  IMPORTED
+  DUPLICATE
+  INVALID
+}
+
+// ============================================================================
+// Core Users
+// ============================================================================
+
+model User {
+  id           String   @id @default(auto()) @map("_id") @db.ObjectId
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         UserRole @default(ADMIN)
+  isActive     Boolean  @default(true)
+
+  technicianProfiles  Technician[]
+  assignedVisits      TechnicianAssignment[] @relation("AssignedByUser")
+  recordedPayments    Payment[]              @relation("RecordedByUser")
+  uploadedImportBatch ImportBatch[]          @relation("UploadedByUser")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@index([isActive])
+}
+
+// ============================================================================
+// Customers & Sites
+// ============================================================================
+
+model Customer {
+  id                  String       @id @default(auto()) @map("_id") @db.ObjectId
+  customerCode        String?
+  type                CustomerType @default(B2C)
+  name                String
+  companyName         String?
+  phone               String?
+  alternatePhone      String?
+  email               String?
+  billingAddress      String?
+  isGstRegistered     Boolean      @default(false)
+  gstin               String?
+  notes               String?
+  isActive            Boolean      @default(true)
+  reminderEnabled     Boolean      @default(true)
+  reminderHoursBefore Int          @default(24)
+  deletedAt           DateTime?
+
+  sites     CustomerSite[]
+  contracts Contract[]
+  visits    ServiceVisit[]
+  payments  Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerCode])
+  @@index([type])
+  @@index([name])
+  @@index([companyName])
+  @@index([phone])
+  @@index([isActive, deletedAt])
+}
+
+model CustomerSite {
+  id           String       @id @default(auto()) @map("_id") @db.ObjectId
+  customerId   String       @db.ObjectId
+  siteName     String
+  address      String
+  area         String?
+  city         String?
+  state        String?
+  postalCode   String?
+  latitude     Float?
+  longitude    Float?
+  propertyType PropertyType @default(RESIDENTIAL)
+  accessNotes  String?
+  isActive     Boolean      @default(true)
+  deletedAt    DateTime?
+
+  customer      Customer       @relation(fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contracts     Contract[]
+  contractLinks ContractSite[]
+  visits        ServiceVisit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([customerId, siteName])
+  @@index([customerId])
+  @@index([area])
+  @@index([propertyType])
+  @@index([isActive, deletedAt])
+}
+
+// ============================================================================
+// Contracts & Contract Services
+// ============================================================================
+
+model Contract {
+  id                   String           @id @default(auto()) @map("_id") @db.ObjectId
+  contractNumber       String           @unique
+  customerId           String           @db.ObjectId
+  siteId               String?          @db.ObjectId
+  title                String?
+  siteCount            Int              @default(1)
+  startDate            DateTime
+  endDate              DateTime
+  totalAmount          Float
+  advanceAmount        Float            @default(0)
+  gstApplicable        Boolean          @default(false)
+  gstin                String?
+  paymentFrequency     PaymentFrequency @default(MONTHLY)
+  paymentFrequencyDays Int?
+  preferredDays        String[]         @default([])
+  preferredWeeks       Int[]            @default([])
+  preferredShift       String?
+  preferredTime        String?
+  callBeforeVisit      Boolean          @default(false)
+  constraintNotes      String?
+  status               ContractStatus   @default(ACTIVE)
+  terms                String?
+  notes                String?
+
+  customer         Customer          @relation(fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  site             CustomerSite?     @relation(fields: [siteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contractSites    ContractSite[]
+  services         ContractService[]
+  visits           ServiceVisit[]
+  payments         Payment[]
+  paymentSchedules PaymentSchedule[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([siteId])
+  @@index([status])
+  @@index([startDate, endDate])
+}
+
+model ContractSite {
+  id         String @id @default(auto()) @map("_id") @db.ObjectId
+  contractId String @db.ObjectId
+  siteId     String @db.ObjectId
+
+  contract Contract     @relation(fields: [contractId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  site     CustomerSite @relation(fields: [siteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  createdAt DateTime @default(now())
+
+  @@unique([contractId, siteId])
+  @@index([siteId])
+}
+
+model ContractService {
+  id                 String           @id @default(auto()) @map("_id") @db.ObjectId
+  contractId         String           @db.ObjectId
+  serviceType        String
+  frequency          ServiceFrequency
+  customIntervalDays Int?
+  visitsPerCycle     Int              @default(1)
+  unitPrice          Float?
+  notes              String?
+  isActive           Boolean          @default(true)
+
+  contract Contract       @relation(fields: [contractId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  visits   ServiceVisit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([contractId])
+  @@index([serviceType])
+}
+
+// ============================================================================
+// Technicians & Assignments
+// ============================================================================
+
+model Technician {
+  id                 String                 @id @default(auto()) @map("_id") @db.ObjectId
+  userId             String?                @db.ObjectId
+  employeeCode       String?
+  name               String
+  phone              String?
+  email              String?
+  specialization     String?
+  baseArea           String?
+  availabilityStatus TechnicianAvailability @default(AVAILABLE)
+  isActive           Boolean                @default(true)
+
+  user        User?                  @relation(fields: [userId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  assignments TechnicianAssignment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([employeeCode])
+  @@index([name])
+  @@index([phone])
+  @@index([availabilityStatus, isActive])
+}
+
+model TechnicianAssignment {
+  id           String    @id @default(auto()) @map("_id") @db.ObjectId
+  visitId      String    @db.ObjectId
+  technicianId String    @db.ObjectId
+  assignedById String?   @db.ObjectId
+  assignedAt   DateTime  @default(now())
+  unassignedAt DateTime?
+  isCurrent    Boolean   @default(true)
+  notes        String?
+
+  visit      ServiceVisit @relation(fields: [visitId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  technician Technician   @relation(fields: [technicianId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  assignedBy User?        @relation("AssignedByUser", fields: [assignedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([visitId, isCurrent])
+  @@index([technicianId, isCurrent])
+  @@index([assignedAt])
+}
+
+// ============================================================================
+// Service Visits & History
+// ============================================================================
+
+model ServiceVisit {
+  id                        String        @id @default(auto()) @map("_id") @db.ObjectId
+  visitCode                 String?
+  customerId                String        @db.ObjectId
+  siteId                    String        @db.ObjectId
+  contractId                String?       @db.ObjectId
+  contractServiceId         String?       @db.ObjectId
+  serviceType               String
+  originalScheduledDate     DateTime
+  scheduledDate             DateTime
+  carriedForwardFromVisitId String?       @db.ObjectId
+  status                    VisitStatus   @default(SCHEDULED)
+  priority                  VisitPriority @default(NORMAL)
+  completedAt               DateTime?
+  cancelledAt               DateTime?
+  cancellationReason        String?
+  completionNotes           String?
+  adminNotes                String?
+  reminderScheduled         Boolean       @default(false)
+  source                    VisitSource   @default(MANUAL)
+  importBatchId             String?       @db.ObjectId
+  importRowId               String?       @db.ObjectId
+  dedupeKey                 String?
+
+  customer                Customer               @relation(fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  site                    CustomerSite           @relation(fields: [siteId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contract                Contract?              @relation(fields: [contractId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contractService         ContractService?       @relation(fields: [contractServiceId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  carriedForwardFromVisit ServiceVisit?          @relation("CarryForwardHistory", fields: [carriedForwardFromVisitId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  carriedForwardToVisits  ServiceVisit[]         @relation("CarryForwardHistory")
+  importBatch             ImportBatch?           @relation(fields: [importBatchId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  importRow               ImportRow?             @relation(fields: [importRowId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  assignments             TechnicianAssignment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([visitCode])
+  @@index([importRowId])
+  @@index([scheduledDate, status])
+  @@index([originalScheduledDate])
+  @@index([customerId, scheduledDate])
+  @@index([siteId, scheduledDate])
+  @@index([contractId])
+  @@index([status])
+  @@index([dedupeKey])
+  @@index([importBatchId])
+}
+
+// ============================================================================
+// Payments & Schedules
+// ============================================================================
+
+model PaymentSchedule {
+  id                String                @id @default(auto()) @map("_id") @db.ObjectId
+  contractId        String                @db.ObjectId
+  installmentNumber Int
+  dueDate           DateTime
+  amountDue         Float
+  amountPaid        Float                 @default(0)
+  status            PaymentScheduleStatus @default(PENDING)
+  notes             String?
+
+  contract Contract  @relation(fields: [contractId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payments Payment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([contractId, installmentNumber])
+  @@index([dueDate, status])
+}
+
+model Payment {
+  id                String        @id @default(auto()) @map("_id") @db.ObjectId
+  customerId        String        @db.ObjectId
+  contractId        String        @db.ObjectId
+  paymentScheduleId String?       @db.ObjectId
+  amount            Float
+  paymentDate       DateTime
+  paymentMethod     PaymentMethod @default(BANK_TRANSFER)
+  referenceNumber   String?
+  isAdvance         Boolean       @default(false)
+  notes             String?
+  recordedById      String?       @db.ObjectId
+
+  customer        Customer         @relation(fields: [customerId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  contract        Contract         @relation(fields: [contractId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  paymentSchedule PaymentSchedule? @relation(fields: [paymentScheduleId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  recordedBy      User?            @relation("RecordedByUser", fields: [recordedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId])
+  @@index([contractId])
+  @@index([paymentDate])
+}
+
+// ============================================================================
+// Excel Import Traceability
+// ============================================================================
+
+model ImportBatch {
+  id              String            @id @default(auto()) @map("_id") @db.ObjectId
+  fileName        String
+  fileSize        Int
+  sheetName       String
+  uploadedById    String?           @db.ObjectId
+  status          ImportBatchStatus @default(PREVIEWED)
+  detectedColumns Json
+  columnMapping   Json
+  totalRows       Int               @default(0)
+  importedRows    Int               @default(0)
+  duplicateRows   Int               @default(0)
+  failedRows      Int               @default(0)
+
+  uploadedBy User?          @relation("UploadedByUser", fields: [uploadedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  rows       ImportRow[]
+  visits     ServiceVisit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model ImportRow {
+  id                String          @id @default(auto()) @map("_id") @db.ObjectId
+  batchId           String          @db.ObjectId
+  rowNumber         Int
+  rawData           Json
+  normalizedData    Json?
+  status            ImportRowStatus @default(VALID)
+  errorReason       String?
+  rowHash           String
+  createdCustomerId String?
+  createdSiteId     String?
+
+  batch ImportBatch    @relation(fields: [batchId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  visits ServiceVisit[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, status])
+  @@index([rowHash])
+}
