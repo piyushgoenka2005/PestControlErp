@@ -2,11 +2,13 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import { formatDateISO } from "@/lib/date";
+import { loadServerData } from "@/lib/server-query";
 import { customerService } from "@/server/services/customer.service";
 import {
   CustomerDetailClient,
   type CustomerDetailData,
 } from "@/components/customers/customer-detail-client";
+import { DatabaseUnavailableCard } from "@/components/shared/database-unavailable-card";
 
 function serializeCustomerDetail(
   raw: NonNullable<Awaited<ReturnType<typeof customerService.getById>>>
@@ -68,12 +70,25 @@ async function CustomerDetailContent({
 }) {
   await connection();
   const { id } = await params;
-  const customer = await customerService.getById(id).catch(() => null);
-  if (!customer) {
+  const result = await loadServerData(
+    () => customerService.getById(id),
+    "customer-detail"
+  );
+
+  if (!result.ok) {
+    return (
+      <DatabaseUnavailableCard
+        hasDatabaseUrl={result.hasDatabaseUrl}
+        errorName={result.errorName}
+      />
+    );
+  }
+
+  if (!result.data) {
     notFound();
   }
 
-  return <CustomerDetailClient customer={serializeCustomerDetail(customer)} />;
+  return <CustomerDetailClient customer={serializeCustomerDetail(result.data)} />;
 }
 
 export default function CustomerDetailPage(

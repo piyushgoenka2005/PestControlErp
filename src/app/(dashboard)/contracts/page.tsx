@@ -1,16 +1,33 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { formatDateISO } from "@/lib/date";
+import { loadServerData } from "@/lib/server-query";
 import { contractService } from "@/server/services/contract.service";
 import { customerService } from "@/server/services/customer.service";
 import { ContractsClient } from "@/components/contracts/contracts-client";
+import { DatabaseUnavailableCard } from "@/components/shared/database-unavailable-card";
 
 async function ContractsContent() {
   await connection();
-  const [contracts, customerResult] = await Promise.all([
-    contractService.list(),
-    customerService.list({ page: 1, pageSize: 200 }),
-  ]);
+  const result = await loadServerData(
+    () =>
+      Promise.all([
+        contractService.list(),
+        customerService.list({ page: 1, pageSize: 200 }),
+      ]),
+    "contracts"
+  );
+
+  if (!result.ok) {
+    return (
+      <DatabaseUnavailableCard
+        hasDatabaseUrl={result.hasDatabaseUrl}
+        errorName={result.errorName}
+      />
+    );
+  }
+
+  const [contracts, customerResult] = result.data;
 
   return (
     <ContractsClient

@@ -1,18 +1,35 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { formatDateISO } from "@/lib/date";
+import { loadServerData } from "@/lib/server-query";
 import { customerService } from "@/server/services/customer.service";
 import { technicianService } from "@/server/services/technician.service";
 import { visitService } from "@/server/services/visit.service";
 import { ScheduleClient } from "@/components/schedule/schedule-client";
+import { DatabaseUnavailableCard } from "@/components/shared/database-unavailable-card";
 
 async function ScheduleContent() {
   await connection();
-  const [visits, customerResult, technicians] = await Promise.all([
-    visitService.list({ limit: 200 }),
-    customerService.list({ page: 1, pageSize: 200 }),
-    technicianService.list({ isActive: true }),
-  ]);
+  const result = await loadServerData(
+    () =>
+      Promise.all([
+        visitService.list({ limit: 200 }),
+        customerService.list({ page: 1, pageSize: 200 }),
+        technicianService.list({ isActive: true }),
+      ]),
+    "schedule"
+  );
+
+  if (!result.ok) {
+    return (
+      <DatabaseUnavailableCard
+        hasDatabaseUrl={result.hasDatabaseUrl}
+        errorName={result.errorName}
+      />
+    );
+  }
+
+  const [visits, customerResult, technicians] = result.data;
 
   return (
     <ScheduleClient
