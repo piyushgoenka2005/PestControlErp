@@ -3,16 +3,28 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  Calendar as CalendarIcon,
   CalendarClock,
+  ChevronLeft,
+  ChevronRight,
   Forward,
+  LayoutList,
   Loader2,
   Plus,
   Search,
 } from "lucide-react";
-import { formatDisplayDate, getTodayDateISO, getTomorrowDateISO } from "@/lib/date";
+import { cn } from "cn";
+import {
+  formatDisplayDate,
+  formatMonthYearLabel,
+  getMonthGridRange,
+  getTodayDateISO,
+  getTomorrowDateISO,
+  shiftYearMonth,
+} from "@/lib/date";
 import {
   COMMON_PEST_SERVICE_TYPES,
   VISIT_PRIORITIES,
@@ -22,9 +34,10 @@ import {
 } from "@/modules/services/constants";
 import { createVisitSchema, type CreateVisitInput } from "@/server/validations/visit";
 import { VisitStatusBadge } from "@/components/dashboard/status-badge";
+import { ScheduleCalendar } from "@/components/schedule/schedule-calendar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -74,16 +87,33 @@ export interface CustomerWithSitesOption {
 }
 
 export function ScheduleClient({
+  initialMonth,
   initialVisits,
   customers,
   technicians,
 }: {
+  initialMonth: string;
   initialVisits: ScheduleVisitItem[];
   customers: CustomerWithSitesOption[];
   technicians: { id: string; name: string }[];
 }) {
   const router = useRouter();
   const [visits, setVisits] = React.useState(initialVisits);
+  const [viewMode, setViewMode] = React.useState<"calendar" | "list">("calendar");
+  const [activeMonth, setActiveMonth] = React.useState(initialMonth);
+  const [selectedDayISO, setSelectedDayISO] = React.useState<string | null>(null);
+
+  const [visibleStatuses, setVisibleStatuses] = React.useState<
+    Record<VisitStatus, boolean>
+  >({
+    SCHEDULED: true,
+    ASSIGNED: true,
+    IN_PROGRESS: true,
+    COMPLETED: true,
+    INCOMPLETE: true,
+    CANCELLED: true,
+  });
+
   const [fromDate, setFromDate] = React.useState("");
   const [toDate, setToDate] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("");
@@ -112,7 +142,10 @@ export function ScheduleClient({
     },
   });
 
-  const watchedCustomerId = form.watch("customerId");
+  const watchedCustomerId = useWatch({
+    control: form.control,
+    name: "customerId",
+  });
   const selectedCustomer = customers.find((c) => c.id === watchedCustomerId);
 
   React.useEffect(() => {
@@ -132,6 +165,7 @@ export function ScheduleClient({
         if (opts.to) sp.set("toDate", opts.to);
         if (opts.status) sp.set("status", opts.status);
         if (opts.q.trim()) sp.set("search", opts.q.trim());
+        sp.set("limit", "2000");
 
         const res = await fetch(`/api/visits?${sp.toString()}`, { cache: "no-store" });
         const json = await res.json();
@@ -176,6 +210,28 @@ export function ScheduleClient({
     []
   );
 
+  const getActiveDateRange = React.useCallback(() => {
+    if (viewMode === "calendar") {
+      const { gridStartISO, gridEndISO } = getMonthGridRange(activeMonth);
+      return { from: gridStartISO, to: gridEndISO };
+    }
+    if (fromDate || toDate) {
+      return { from: fromDate, to: toDate };
+    }
+    const { monthStartISO, monthEndISO } = getMonthGridRange(activeMonth);
+    return { from: monthStartISO, to: monthEndISO };
+  }, [viewMode, activeMonth, fromDate, toDate]);
+
+  const refreshCurrentView = React.useCallback(async () => {
+    const range = getActiveDateRange();
+    await fetchVisits({
+      from: range.from,
+      to: range.to,
+      status: statusFilter,
+      q: search,
+    });
+  }, [fetchVisits, getActiveDateRange, statusFilter, search]);
+
   const firstRun = React.useRef(true);
   React.useEffect(() => {
     if (firstRun.current) {
@@ -183,10 +239,16 @@ export function ScheduleClient({
       return;
     }
     const timer = setTimeout(() => {
-      void fetchVisits({ from: fromDate, to: toDate, status: statusFilter, q: search });
-    }, 220);
+      void refreshCurrentView();
+    }, 200);
     return () => clearTimeout(timer);
-  }, [fromDate, toDate, statusFilter, search, fetchVisits]);
+  }, [refreshCurrentView]);
+
+  function handleOpenCreateForDate(dateISO?: string) {
+    setCreateError(null);
+    form.setValue("scheduledDate", dateISO ?? getTodayDateISO());
+    setCreateOpen(true);
+  }
 
   async function onCreateVisit(values: CreateVisitInput) {
     setCreateError(null);
@@ -201,7 +263,7 @@ export function ScheduleClient({
       return;
     }
     setCreateOpen(false);
-    await fetchVisits({ from: fromDate, to: toDate, status: statusFilter, q: search });
+    await refreshCurrentView();
     router.refresh();
   }
 
@@ -214,7 +276,7 @@ export function ScheduleClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ technicianId }),
       });
-      await fetchVisits({ from: fromDate, to: toDate, status: statusFilter, q: search });
+      await refreshCurrentView();
     } finally {
       setBusyId(null);
     }
@@ -228,7 +290,7 @@ export function ScheduleClient({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
       });
-      await fetchVisits({ from: fromDate, to: toDate, status: statusFilter, q: search });
+      await refreshCurrentView();
     } finally {
       setBusyId(null);
     }
@@ -251,7 +313,7 @@ export function ScheduleClient({
       if (res.ok) {
         setCarryTarget(null);
         setCarryNotes("");
-        await fetchVisits({ from: fromDate, to: toDate, status: statusFilter, q: search });
+        await refreshCurrentView();
         router.refresh();
       }
     } finally {
@@ -259,22 +321,77 @@ export function ScheduleClient({
     }
   }
 
+  const filteredVisits = React.useMemo(
+    () =>
+      visits.filter((v) =>
+        viewMode === "calendar" ? visibleStatuses[v.status] : true
+      ),
+    [visits, viewMode, visibleStatuses]
+  );
+
+  const selectedDayVisits = React.useMemo(() => {
+    if (!selectedDayISO) return [];
+    return filteredVisits.filter((v) => v.scheduledDate === selectedDayISO);
+  }, [filteredVisits, selectedDayISO]);
+
+  function handleToggleStatus(status: VisitStatus) {
+    setVisibleStatuses((prev) => ({ ...prev, [status]: !prev[status] }));
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
+      {/* Header Row */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
             Service Schedule
           </h1>
           <p className="text-sm text-slate-500">
-            Manage daily and upcoming visits, technician assignments, and incomplete visit
-            carry-forwards.
+            Google Calendar–style monthly dispatch view. Hover any day for visit
+            counts, or click a day to assign and manage visits.
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Calendar / List Switcher */}
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs">
+            <button
+              type="button"
+              onClick={() => setViewMode("calendar")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition",
+                viewMode === "calendar"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              )}
+            >
+              <CalendarIcon className="size-3.5" />
+              Month
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("list")}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition",
+                viewMode === "list"
+                  ? "bg-slate-900 text-white"
+                  : "text-slate-600 hover:text-slate-900"
+              )}
+            >
+              <LayoutList className="size-3.5" />
+              List
+            </button>
+          </div>
+
           <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-            <DialogTrigger render={<Button disabled={customers.length === 0} />}>
+            <DialogTrigger
+              render={
+                <Button
+                  disabled={customers.length === 0}
+                  onClick={() => handleOpenCreateForDate(selectedDayISO ?? undefined)}
+                />
+              }
+            >
               <Plus className="size-4" />
               Schedule Visit
             </DialogTrigger>
@@ -393,11 +510,52 @@ export function ScheduleClient({
         </div>
       </div>
 
-      {/* Filters */}
+      {/* Google Calendar Top Toolbar */}
       <Card className="border-slate-200">
-        <CardHeader className="pb-3">
+        <CardHeader className="py-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <CardTitle className="text-base">Scheduled & Historical Visits</CardTitle>
+            {/* Left: Today, <, >, Month Title */}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setActiveMonth(getTodayDateISO().slice(0, 7))}
+              >
+                Today
+              </Button>
+              <div className="flex items-center">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Previous month"
+                  onClick={() => setActiveMonth((m) => shiftYearMonth(m, -1))}
+                >
+                  <ChevronLeft className="size-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Next month"
+                  onClick={() => setActiveMonth((m) => shiftYearMonth(m, 1))}
+                >
+                  <ChevronRight className="size-4" />
+                </Button>
+              </div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                {formatMonthYearLabel(activeMonth)}
+              </h2>
+              {loading && (
+                <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  Loading...
+                </span>
+              )}
+            </div>
+
+            {/* Right: Search, List Dates & Status Filter */}
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative w-56">
                 <Search className="pointer-events-none absolute top-2.5 left-2.5 size-4 text-slate-400" />
@@ -405,23 +563,29 @@ export function ScheduleClient({
                   placeholder="Search customer, area, service..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="pl-8"
+                  className="h-8 pl-8 text-sm"
                 />
               </div>
-              <Input
-                type="date"
-                aria-label="From date"
-                value={fromDate}
-                onChange={(e) => setFromDate(e.target.value)}
-                className="w-36"
-              />
-              <Input
-                type="date"
-                aria-label="To date"
-                value={toDate}
-                onChange={(e) => setToDate(e.target.value)}
-                className="w-36"
-              />
+
+              {viewMode === "list" && (
+                <>
+                  <Input
+                    type="date"
+                    aria-label="From date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="h-8 w-36 text-xs"
+                  />
+                  <Input
+                    type="date"
+                    aria-label="To date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    className="h-8 w-36 text-xs"
+                  />
+                </>
+              )}
+
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
@@ -437,84 +601,244 @@ export function ScheduleClient({
             </div>
           </div>
         </CardHeader>
+      </Card>
 
-        <CardContent className="p-0">
-          {loading && (
-            <div className="px-4 py-2 text-xs text-slate-500 flex items-center gap-1.5">
-              <Loader2 className="size-3.5 animate-spin" /> Refreshing schedule...
-            </div>
-          )}
-
-          {visits.length === 0 ? (
-            <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
-              <CalendarClock className="size-8 text-slate-300" />
-              <p className="text-sm font-medium text-slate-700">No service visits found</p>
-              <p className="text-xs text-slate-500">
-                Adjust filters or schedule a new visit above.
-              </p>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="bg-slate-50">
-                    <TableHead>Scheduled Date</TableHead>
-                    <TableHead>Customer</TableHead>
-                    <TableHead>Site & Area</TableHead>
-                    <TableHead>Service Type</TableHead>
-                    <TableHead>Technician</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {visits.map((v) => {
-                    const busy = busyId === v.id;
-                    const terminal = v.status === "COMPLETED" || v.status === "CANCELLED";
-                    return (
-                      <TableRow key={v.id}>
-                        <TableCell className="whitespace-nowrap">
-                          <div className="font-medium text-slate-900">
-                            {formatDisplayDate(v.scheduledDate)}
-                          </div>
-                          {v.originalScheduledDate !== v.scheduledDate && (
-                            <div className="text-[11px] text-amber-700">
-                              Orig: {formatDisplayDate(v.originalScheduledDate)}
+      {/* Main Content: Calendar View or List View */}
+      {viewMode === "calendar" ? (
+        <ScheduleCalendar
+          activeMonth={activeMonth}
+          visits={filteredVisits}
+          visibleStatuses={visibleStatuses}
+          onToggleStatus={handleToggleStatus}
+          onSelectMonth={setActiveMonth}
+          onSelectDay={(dayISO) => setSelectedDayISO(dayISO)}
+        />
+      ) : (
+        <Card className="border-slate-200">
+          <CardContent className="p-0">
+            {filteredVisits.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+                <CalendarClock className="size-8 text-slate-300" />
+                <p className="text-sm font-medium text-slate-700">No service visits found</p>
+                <p className="text-xs text-slate-500">
+                  Adjust filters or schedule a new visit above.
+                </p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow className="bg-slate-50">
+                      <TableHead>Scheduled Date</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Site & Area</TableHead>
+                      <TableHead>Service Type</TableHead>
+                      <TableHead>Technician</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredVisits.map((v) => {
+                      const busy = busyId === v.id;
+                      const terminal = v.status === "COMPLETED" || v.status === "CANCELLED";
+                      return (
+                        <TableRow key={v.id}>
+                          <TableCell className="whitespace-nowrap">
+                            <div className="font-medium text-slate-900">
+                              {formatDisplayDate(v.scheduledDate)}
                             </div>
-                          )}
-                        </TableCell>
-                        <TableCell>
+                            {v.originalScheduledDate !== v.scheduledDate && (
+                              <div className="text-[11px] text-amber-700">
+                                Orig: {formatDisplayDate(v.originalScheduledDate)}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="max-w-[200px]">
+                            <Link
+                              href={`/customers/${v.customerId}`}
+                              className="block truncate font-medium text-slate-900 hover:underline"
+                              title={v.customerName}
+                            >
+                              {v.customerName}
+                            </Link>
+                            {v.companyName && (
+                              <div className="truncate text-xs text-slate-500">
+                                {v.companyName}
+                              </div>
+                            )}
+                          </TableCell>
+                          <TableCell className="max-w-[210px]">
+                            <div className="truncate text-slate-800" title={v.siteName}>
+                              {v.siteName}
+                            </div>
+                            <div className="truncate text-xs text-slate-500">
+                              {v.area ? `${v.area} · ` : ""}
+                              {v.address}
+                            </div>
+                          </TableCell>
+                          <TableCell className="max-w-[140px] truncate font-medium text-slate-700">
+                            {v.serviceType}
+                          </TableCell>
+                          <TableCell>
+                            {terminal ? (
+                              <span className="text-xs text-slate-600">
+                                {v.technicianName || "Unassigned"}
+                              </span>
+                            ) : (
+                              <select
+                                disabled={busy}
+                                value={v.technicianId ?? ""}
+                                onChange={(e) => handleAssign(v.id, e.target.value)}
+                                className="h-7 max-w-[140px] rounded border border-slate-200 bg-white px-2 text-xs"
+                              >
+                                <option value="">Unassigned</option>
+                                {technicians.map((t) => (
+                                  <option key={t.id} value={t.id}>
+                                    {t.name}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-1.5">
+                              <VisitStatusBadge status={v.status} />
+                              {!terminal && (
+                                <select
+                                  disabled={busy}
+                                  value={v.status}
+                                  onChange={(e) =>
+                                    handleStatusChange(v.id, e.target.value as VisitStatus)
+                                  }
+                                  className="h-7 rounded border border-slate-200 bg-white px-1.5 text-xs"
+                                >
+                                  {VISIT_STATUSES.map((s) => (
+                                    <option key={s} value={s}>
+                                      {VISIT_STATUS_LABELS[s]}
+                                    </option>
+                                  ))}
+                                </select>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {!terminal && (
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  setCarryTarget(v);
+                                  setCarryTechId(v.technicianId ?? "");
+                                }}
+                                title="Carry forward incomplete visit while preserving original date"
+                              >
+                                <Forward className="size-3.5" />
+                                Carry Forward
+                              </Button>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Day Visits Management Dialog (opens on day click) */}
+      <Dialog
+        open={Boolean(selectedDayISO)}
+        onOpenChange={(o) => !o && setSelectedDayISO(null)}
+      >
+        <DialogContent className="sm:max-w-4xl max-h-[85vh] flex flex-col">
+          <DialogHeader className="flex flex-row items-start justify-between gap-4 pr-6">
+            <div>
+              <DialogTitle>
+                {selectedDayISO ? formatDisplayDate(selectedDayISO) : "Day Schedule"}
+              </DialogTitle>
+              <DialogDescription>
+                {selectedDayVisits.length}{" "}
+                {selectedDayVisits.length === 1 ? "visit" : "visits"} scheduled for
+                this date. Assign technicians, update status, or carry forward.
+              </DialogDescription>
+            </div>
+            {selectedDayISO && (
+              <Button
+                size="sm"
+                onClick={() => handleOpenCreateForDate(selectedDayISO)}
+                disabled={customers.length === 0}
+              >
+                <Plus className="size-3.5" />
+                Add Visit
+              </Button>
+            )}
+          </DialogHeader>
+
+          <div className="mt-2 flex-1 overflow-y-auto rounded-lg border border-slate-200">
+            {selectedDayVisits.length === 0 ? (
+              <div className="flex flex-col items-center justify-center gap-2 py-12 text-center">
+                <CalendarClock className="size-8 text-slate-300" />
+                <p className="text-sm font-medium text-slate-700">
+                  No visits scheduled on this date
+                </p>
+                {selectedDayISO && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleOpenCreateForDate(selectedDayISO)}
+                  >
+                    <Plus className="size-3.5" />
+                    Schedule Visit for {formatDisplayDate(selectedDayISO)}
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-slate-100">
+                {selectedDayVisits.map((v) => {
+                  const busy = busyId === v.id;
+                  const terminal = v.status === "COMPLETED" || v.status === "CANCELLED";
+                  return (
+                    <div
+                      key={v.id}
+                      className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Link
                             href={`/customers/${v.customerId}`}
-                            className="font-medium text-slate-900 hover:underline"
+                            className="text-sm font-semibold text-slate-900 hover:underline"
                           >
                             {v.customerName}
                           </Link>
-                          {v.companyName && (
-                            <div className="text-xs text-slate-500">{v.companyName}</div>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="text-slate-800">{v.siteName}</div>
-                          <div className="text-xs text-slate-500 truncate max-w-[220px]">
-                            {v.area ? `${v.area} · ` : ""}
-                            {v.address}
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-medium text-slate-700">
-                          {v.serviceType}
-                        </TableCell>
-                        <TableCell>
-                          {terminal ? (
-                            <span className="text-xs text-slate-600">
-                              {v.technicianName || "Unassigned"}
-                            </span>
-                          ) : (
+                          <VisitStatusBadge status={v.status} />
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                            {v.serviceType}
+                          </span>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                          {v.siteName}
+                          {v.area ? ` · ${v.area}` : ""} — {v.address}
+                        </p>
+                        {v.originalScheduledDate !== v.scheduledDate && (
+                          <p className="text-[11px] text-amber-700">
+                            Carried forward from {formatDisplayDate(v.originalScheduledDate)}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {!terminal ? (
+                          <>
                             <select
                               disabled={busy}
                               value={v.technicianId ?? ""}
                               onChange={(e) => handleAssign(v.id, e.target.value)}
-                              className="h-7 max-w-[150px] rounded border border-slate-200 bg-white px-2 text-xs"
+                              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs"
                             >
                               <option value="">Unassigned</option>
                               {technicians.map((t) => (
@@ -523,31 +847,20 @@ export function ScheduleClient({
                                 </option>
                               ))}
                             </select>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            <VisitStatusBadge status={v.status} />
-                            {!terminal && (
-                              <select
-                                disabled={busy}
-                                value={v.status}
-                                onChange={(e) =>
-                                  handleStatusChange(v.id, e.target.value as VisitStatus)
-                                }
-                                className="h-7 rounded border border-slate-200 bg-white px-1.5 text-xs"
-                              >
-                                {VISIT_STATUSES.map((s) => (
-                                  <option key={s} value={s}>
-                                    {VISIT_STATUS_LABELS[s]}
-                                  </option>
-                                ))}
-                              </select>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          {!terminal && (
+                            <select
+                              disabled={busy}
+                              value={v.status}
+                              onChange={(e) =>
+                                handleStatusChange(v.id, e.target.value as VisitStatus)
+                              }
+                              className="h-8 rounded-md border border-slate-200 bg-white px-2 text-xs"
+                            >
+                              {VISIT_STATUSES.map((s) => (
+                                <option key={s} value={s}>
+                                  {VISIT_STATUS_LABELS[s]}
+                                </option>
+                              ))}
+                            </select>
                             <Button
                               size="xs"
                               variant="outline"
@@ -556,22 +869,35 @@ export function ScheduleClient({
                                 setCarryTarget(v);
                                 setCarryTechId(v.technicianId ?? "");
                               }}
-                              title="Carry forward incomplete visit while preserving original date"
                             >
                               <Forward className="size-3.5" />
                               Carry Forward
                             </Button>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                          </>
+                        ) : (
+                          <span className="text-xs text-slate-500">
+                            Technician: {v.technicianName || "Unassigned"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSelectedDayISO(null)}
+            >
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Carry Forward Dialog */}
       <Dialog open={Boolean(carryTarget)} onOpenChange={(o) => !o && setCarryTarget(null)}>

@@ -72,3 +72,53 @@ export function formatDisplayDate(input: string | Date): string {
     timeZone: "UTC",
   }).format(d);
 }
+
+/**
+ * Returns the 6-week (42-day, Sun-Sat) UTC calendar grid bounds and ISO date list for a `YYYY-MM` month.
+ */
+export function getMonthGridRange(yearMonth: string): {
+  yearMonth: string;
+  monthStartISO: string;
+  monthEndISO: string;
+  gridStartISO: string;
+  gridEndISO: string;
+  days: string[];
+} {
+  const [yStr, mStr] = yearMonth.split("-");
+  const year = Number(yStr);
+  const monthIndex = Number(mStr) - 1;
+  const monthStart = new Date(Date.UTC(year, monthIndex, 1));
+  const monthEnd = new Date(Date.UTC(year, monthIndex + 1, 0));
+
+  const startOffset = monthStart.getUTCDay(); // 0 = Sunday
+  const gridStart = addDaysUTC(monthStart, -startOffset);
+  const days: string[] = [];
+  for (let i = 0; i < 42; i++) {
+    days.push(formatDateISO(addDaysUTC(gridStart, i)));
+  }
+
+  return {
+    yearMonth,
+    monthStartISO: formatDateISO(monthStart),
+    monthEndISO: formatDateISO(monthEnd),
+    gridStartISO: days[0],
+    gridEndISO: days[41],
+    days,
+  };
+}
+
+export function shiftYearMonth(yearMonth: string, deltaMonths: number): string {
+  const [yStr, mStr] = yearMonth.split("-");
+  const shifted = new Date(Date.UTC(Number(yStr), Number(mStr) - 1 + deltaMonths, 1));
+  return formatDateISO(shifted).slice(0, 7);
+}
+
+export function formatMonthYearLabel(yearMonth: string): string {
+  const [yStr, mStr] = yearMonth.split("-");
+  const d = new Date(Date.UTC(Number(yStr), Number(mStr) - 1, 1));
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(d);
+}

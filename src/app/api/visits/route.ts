@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
       technicianId: sp.get("technicianId") ?? undefined,
       customerId: sp.get("customerId") ?? undefined,
       search: sp.get("search") ?? undefined,
-      limit: Math.min(Number(sp.get("limit") ?? "200") || 200, 500),
+      limit: Math.min(Number(sp.get("limit") ?? "1000") || 1000, 2000),
     });
 
     return ok(visits);
