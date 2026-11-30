@@ -107,7 +107,7 @@ export function ScheduleCalendar({
   return (
     <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
       {/* Left Google Calendar-style Sidebar */}
-      <aside className="w-full shrink-0 space-y-4 lg:w-60">
+      <aside className="w-full shrink-0 space-y-4 lg:sticky lg:top-20 lg:w-60">
         {/* Mini Month Picker */}
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs">
           <div className="mb-2.5 flex items-center justify-between">

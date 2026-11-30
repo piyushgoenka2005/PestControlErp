@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          "hidden md:flex flex-col border-r border-slate-200 bg-white transition-all duration-200 shrink-0",
+          "hidden md:sticky md:top-0 md:flex md:h-screen flex-col border-r border-slate-200 bg-white transition-all duration-200 shrink-0",
           collapsed ? "w-16" : "w-60"
         )}
       >
